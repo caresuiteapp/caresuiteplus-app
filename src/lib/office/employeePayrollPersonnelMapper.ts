@@ -1,3 +1,4 @@
+import { mapPayrollSupplement, buildPayrollSupplementPayload } from './employeePayrollSupplement';
 import type {
   EmployeeCompensationType,
   EmployeeContractSettings,
@@ -35,6 +36,8 @@ export type EmployeeContractSettingsRow = {
   work_days?: unknown;
   work_on_holidays?: boolean | null;
   annual_vacation_days?: number | null;
+  school_qualification?: string | null;
+  professional_qualification?: string | null;
 };
 
 export type EmployeePayrollSettingsRow = {
@@ -56,9 +59,10 @@ export type EmployeePayrollSettingsRow = {
 export type EmployeeTaxSettingsRow = {
   tax_calculation_type?: string | null;
   tax_id?: string | null;
+  employment_relationship?: 'main' | 'secondary' | null;
 };
 
-export type EmployeeSocialInsuranceRow = {
+export type EmployeeSocialInsuranceRow = Record<string, unknown> & {
   insurance_type?: string | null;
   health_insurance_key?: string | null;
   pension_fund_registered?: boolean | null;
@@ -73,6 +77,11 @@ export type EmployeeSecondaryEmploymentRow = {
   employer_name: string;
   gross_monthly_income?: number | null;
   sort_order: number;
+  starts_on?: string | null;
+  ends_on?: string | null;
+  weekly_hours?: number | null;
+  employment_type?: EmployeeSecondaryEmploymentRecord['employmentType'];
+  pension_contribution?: EmployeeSecondaryEmploymentRecord['pensionContribution'];
   created_at: string;
   updated_at: string;
 };
@@ -122,6 +131,8 @@ export function mapContractSettingsRow(
     annualVacationDays,
     calculatedVacationDays: calculateProRatedVacationDays(annualVacationDays, entryDate),
     vacationDaysUsed,
+    schoolQualification: row?.school_qualification ?? null,
+    professionalQualification: row?.professional_qualification ?? null,
   };
 }
 
@@ -162,6 +173,7 @@ export function mapTaxSettingsRow(row: EmployeeTaxSettingsRow | null | undefined
   return {
     taxCalculationType: row?.tax_calculation_type?.trim() || null,
     taxId: row?.tax_id?.trim() || null,
+    employmentRelationship: row?.employment_relationship ?? null,
   };
 }
 
@@ -169,6 +181,7 @@ export function mapSocialInsuranceRow(
   row: EmployeeSocialInsuranceRow | null | undefined,
 ): EmployeeSocialInsuranceSettings {
   return {
+    ...mapPayrollSupplement(row),
     insuranceType:
       row?.insurance_type === 'private' ? 'private' : ('statutory' as EmployeeInsuranceType),
     healthInsuranceKey: row?.health_insurance_key?.trim() || null,
@@ -188,6 +201,9 @@ export function mapSecondaryEmploymentRow(
     employerName: row.employer_name?.trim() || '',
     grossMonthlyIncome: row.gross_monthly_income ?? null,
     sortOrder: row.sort_order,
+    startsOn: row.starts_on ?? null, endsOn: row.ends_on ?? null,
+    weeklyHours: row.weekly_hours ?? null, employmentType: row.employment_type ?? null,
+    pensionContribution: row.pension_contribution ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -238,6 +254,8 @@ export function buildContractSettingsUpsertPayload(
   if (patch.workDays !== undefined) payload.work_days = patch.workDays;
   if (patch.workOnHolidays !== undefined) payload.work_on_holidays = patch.workOnHolidays;
   if (patch.annualVacationDays !== undefined) payload.annual_vacation_days = patch.annualVacationDays;
+  if (patch.schoolQualification !== undefined) payload.school_qualification = patch.schoolQualification?.trim() || null;
+  if (patch.professionalQualification !== undefined) payload.professional_qualification = patch.professionalQualification?.trim() || null;
   return payload;
 }
 
@@ -282,6 +300,7 @@ export function buildTaxSettingsUpsertPayload(
     payload.tax_calculation_type = patch.taxCalculationType?.trim() || null;
   }
   if (patch.taxId !== undefined) payload.tax_id = patch.taxId?.replace(/\s/g, '') || null;
+  if (patch.employmentRelationship !== undefined) payload.employment_relationship = patch.employmentRelationship;
   return payload;
 }
 
@@ -290,7 +309,7 @@ export function buildSocialInsuranceUpsertPayload(
   employeeId: string,
   patch: Partial<EmployeeSocialInsuranceSettings>,
 ): Record<string, unknown> {
-  const payload: Record<string, unknown> = { tenant_id: tenantId, employee_id: employeeId };
+  const payload: Record<string, unknown> = { tenant_id: tenantId, employee_id: employeeId, ...buildPayrollSupplementPayload(patch) };
   if (patch.insuranceType !== undefined) payload.insurance_type = patch.insuranceType;
   if (patch.healthInsuranceKey !== undefined) {
     payload.health_insurance_key = patch.healthInsuranceKey?.trim() || null;

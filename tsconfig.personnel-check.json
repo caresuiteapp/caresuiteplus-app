@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "incremental": false
+  },
+  "include": [
+    "src/components/office/EmployeePayrollPersonnelPanel.tsx",
+    "src/components/office/EmployeePayrollSupplementFields.tsx",
+    "src/lib/office/employeePayrollPersonnelLoader.ts",
+    "src/lib/office/employeePayrollPersonnelMapper.ts",
+    "src/lib/office/employeePayrollPersonnelUpdateService.ts",
+    "src/lib/office/employeePayrollSupplement.ts",
+    "src/lib/office/employeeSecondaryEmploymentValidation.ts",
+    "src/__tests__/office/employeePayrollSupplement.test.ts",
+    "src/types/**/*.d.ts",
+    "expo-env.d.ts",
+    "src/components/office/PersonnelQuestionnaireDownloads.tsx",
+    "src/components/office/EmployeesListExperience.web.tsx",
+    "src/components/office/EmployeesListExperience.native.tsx"
+  ]
+}

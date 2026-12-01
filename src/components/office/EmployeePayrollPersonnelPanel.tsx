@@ -1,8 +1,15 @@
+import { EmployeePayrollSupplementFields } from './EmployeePayrollSupplementFields';
+import { mapPayrollSupplement, buildPayrollSupplementPayload } from '@/lib/office/employeePayrollSupplement';
+import type { EmployeePayrollSupplement, EmployeeTaxSettings, EmployeeSecondaryEmploymentRecord } from '@/types/modules/employeePayrollPersonnel';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { useEffect, useMemo, useState } from 'react';
-import { CareAddressSearch, CareDateInput } from '@/components/inputs';
-import { DetailInfoRow } from '@/components/detail';
-import { FilterChipGroup, PremiumButton, PremiumInput, SectionPanel } from '@/components/ui';
+import { useEffect, useMemo, useState, useRef } from 'react';
+import { CareAddressSearch } from '@/components/inputs/CareAddressSearch';
+import { CareDateInput } from '@/components/inputs/CareDateInput';
+import { DetailInfoRow } from '@/components/detail/DetailInfoRow';
+import { FilterChipGroup } from '@/components/ui/FilterChip';
+import { PremiumButton } from '@/components/ui/PremiumButton';
+import { PremiumInput } from '@/components/ui/PremiumInput';
+import { SectionPanel } from '@/components/ui/SectionPanel';
 import { useAsyncQuery } from '@/hooks/core/useAsyncQuery';
 import {
   COMPENSATION_TYPE_OPTIONS,
@@ -82,6 +89,7 @@ export function EmployeePayrollPersonnelPanel({
   setSaving,
 }: Props) {
   const content = useAdaptiveContentStyles();
+  const savingLock = useRef(false);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -125,6 +133,10 @@ export function EmployeePayrollPersonnelPanel({
 
   const [jobTitleKey, setJobTitleKey] = useState('');
   const [educationDegree, setEducationDegree] = useState('');
+  const [schoolQualification, setSchoolQualification] = useState('');
+  const [professionalQualification, setProfessionalQualification] = useState('');
+  const [employmentRelationship, setEmploymentRelationship] = useState<EmployeeTaxSettings['employmentRelationship']>(null);
+  const [socialSupplement, setSocialSupplement] = useState<EmployeePayrollSupplement>({});
   const [educationDegrees, setEducationDegrees] = useState<string[]>([]);
   const [workDayHours, setWorkDayHours] = useState<Record<string, string>>({});
   const [workOnHolidays, setWorkOnHolidays] = useState(false);
@@ -156,7 +168,7 @@ export function EmployeePayrollPersonnelPanel({
   const [socialSecurityNumber, setSocialSecurityNumber] = useState('');
   const [employerRelationship, setEmployerRelationship] = useState(false);
 
-  const [secondaryRows, setSecondaryRows] = useState<{ employerName: string; grossMonthlyIncome: string }[]>([]);
+  const [secondaryRows, setSecondaryRows] = useState<{ employerName: string; grossMonthlyIncome: string; startsOn: string; endsOn: string; weeklyHours: string; employmentType: string; pensionContribution: string }[]>([]);
 
   useEffect(() => {
     const p = payroll.personalData;
@@ -175,6 +187,8 @@ export function EmployeePayrollPersonnelPanel({
     const c = payroll.contract;
     setJobTitleKey(c.jobTitleKey ?? '');
     setEducationDegrees(c.educationDegrees);
+    setSchoolQualification(c.schoolQualification ?? '');
+    setProfessionalQualification(c.professionalQualification ?? '');
     setWorkOnHolidays(c.workOnHolidays);
     setAnnualVacationDays(c.annualVacationDays != null ? String(c.annualVacationDays) : '');
     setWorkDayHours(
@@ -204,6 +218,7 @@ export function EmployeePayrollPersonnelPanel({
     const t = payroll.tax;
     setTaxCalculationType(t.taxCalculationType ?? '');
     setTaxId(t.taxId ?? '');
+    setEmploymentRelationship(t.employmentRelationship ?? null);
 
     const s = payroll.socialInsurance;
     setInsuranceType(s.insuranceType);
@@ -211,10 +226,14 @@ export function EmployeePayrollPersonnelPanel({
     setPensionFundRegistered(s.pensionFundRegistered);
     setSocialSecurityNumber(s.socialSecurityNumber ?? '');
     setEmployerRelationship(s.employerRelationship);
+    setSocialSupplement(mapPayrollSupplement(buildPayrollSupplementPayload(s)));
 
     setSecondaryRows(
       payroll.secondaryEmployments.map((row) => ({
         employerName: row.employerName,
+        startsOn: row.startsOn ?? '', endsOn: row.endsOn ?? '',
+        weeklyHours: row.weeklyHours != null ? String(row.weeklyHours) : '',
+        employmentType: row.employmentType ?? '', pensionContribution: row.pensionContribution ?? '',
         grossMonthlyIncome: row.grossMonthlyIncome != null ? String(row.grossMonthlyIncome) : '',
       })),
     );
@@ -230,15 +249,15 @@ export function EmployeePayrollPersonnelPanel({
   ]);
 
   async function runSave(action: () => Promise<{ ok: boolean; error?: string }>, success: string) {
-    setSaving(true);
-    const result = await action();
-    setSaving(false);
-    if (!result.ok) {
-      onError(result.error ?? 'Speichern fehlgeschlagen.');
-      return;
-    }
-    onSuccess(success);
-    await onSaved();
+    if (savingLock.current) return;
+    savingLock.current = true; setSaving(true);
+    try {
+      const result = await action();
+      if (!result.ok) { onError(result.error ?? 'Speichern fehlgeschlagen.'); return; }
+      await onSaved();
+      onSuccess(success);
+    } catch { onError('Die Speicherung konnte nicht bestätigt werden. Bitte erneut laden und den Stand prüfen.'); }
+    finally { savingLock.current = false; setSaving(false); }
   }
 
   function parseAmount(raw: string): number | null {
@@ -364,6 +383,8 @@ export function EmployeePayrollPersonnelPanel({
                 value={jobTitleKey || jobOptions[0]?.key || ''}
                 onChange={setJobTitleKey}
               />
+              <PremiumInput label="Höchster Schulabschluss" value={schoolQualification} onChangeText={setSchoolQualification} />
+              <PremiumInput label="Höchster Berufsabschluss" value={professionalQualification} onChangeText={setProfessionalQualification} />
               <PremiumInput
                 label="Bildungsabschluss hinzufügen"
                 value={educationDegree}
@@ -422,6 +443,8 @@ export function EmployeePayrollPersonnelPanel({
                         {
                           jobTitleKey: jobTitleKey || null,
                           educationDegrees,
+                          schoolQualification: schoolQualification.trim() || null,
+                          professionalQualification: professionalQualification.trim() || null,
                           workDays,
                           workOnHolidays,
                         },
@@ -439,6 +462,8 @@ export function EmployeePayrollPersonnelPanel({
                 label="Tätigkeit"
                 value={resolvePayrollCatalogLabel('employee_job_title', payroll.contract.jobTitleKey)}
               />
+              <DetailInfoRow label="Höchster Schulabschluss" value={payroll.contract.schoolQualification || 'Nicht angegeben'} />
+              <DetailInfoRow label="Höchster Berufsabschluss" value={payroll.contract.professionalQualification || 'Nicht angegeben'} />
               <DetailInfoRow
                 label="Bildungsabschlüsse"
                 value={payroll.contract.educationDegrees.join(', ') || '—'}
@@ -676,6 +701,10 @@ export function EmployeePayrollPersonnelPanel({
                 onChange={setTaxCalculationType}
               />
               <PremiumInput label="Steuer-Identifikationsnummer" value={taxId} onChangeText={setTaxId} />
+              <Text style={styles.fieldLabel}>ELStAM: Haupt- oder Nebenarbeitsverhältnis</Text>
+              <FilterChipGroup options={[{ key: '', label: 'Noch nicht angegeben' }, { key: 'main', label: 'Hauptarbeitsverhältnis' }, { key: 'secondary', label: 'Nebenarbeitsverhältnis' }]}
+                value={employmentRelationship ?? ''} onChange={value => setEmploymentRelationship((value || null) as EmployeeTaxSettings['employmentRelationship'])} />
+              <Text style={content.caption}>Steuerklasse, Faktor und Kirchensteuermerkmale aus dem ELStAM-Verfahren übernehmen. Diese Eingabe löst keinen Abruf aus.</Text>
               <PremiumButton
                 title="Lohnsteuer speichern"
                 loading={saving}
@@ -688,6 +717,7 @@ export function EmployeePayrollPersonnelPanel({
                         {
                           taxCalculationType: taxCalculationType || null,
                           taxId: taxId.trim() || null,
+                          employmentRelationship,
                         },
                         actorRoleKey,
                         actorProfileId,
@@ -704,6 +734,7 @@ export function EmployeePayrollPersonnelPanel({
                 value={resolvePayrollCatalogLabel('employee_tax_calculation', payroll.tax.taxCalculationType)}
               />
               <DetailInfoRow label="Steuer-ID" value={payroll.tax.taxId ?? '—'} />
+              <DetailInfoRow label="ELStAM-Arbeitsverhältnis" value={payroll.tax.employmentRelationship === 'main' ? 'Hauptarbeitsverhältnis' : payroll.tax.employmentRelationship === 'secondary' ? 'Nebenarbeitsverhältnis' : 'Nicht angegeben'} />
             </>
           )}
         </SectionPanel>
@@ -737,6 +768,11 @@ export function EmployeePayrollPersonnelPanel({
                   onPress={() => setEmployerRelationship((v) => !v)}
                 />
               </View>
+              <EmployeePayrollSupplementFields value={socialSupplement}
+                onChange={patch => setSocialSupplement(previous => ({ ...previous, ...patch }))}
+                readOnly={!canEdit} disabled={saving} employmentType={masterData.employmentType}
+                hasInsuranceNumber={!!socialSecurityNumber.trim()} privateInsurance={insuranceType === 'private'}
+                pensionFundRegistered={pensionFundRegistered} employerRelationship={employerRelationship} />
               <PremiumButton
                 title="Sozialversicherung speichern"
                 loading={saving}
@@ -752,6 +788,7 @@ export function EmployeePayrollPersonnelPanel({
                           pensionFundRegistered,
                           socialSecurityNumber: socialSecurityNumber.trim() || null,
                           employerRelationship,
+                          ...socialSupplement,
                         },
                         actorRoleKey,
                         actorProfileId,
@@ -783,6 +820,12 @@ export function EmployeePayrollPersonnelPanel({
                 label="Verwandtschaft zum Arbeitgeber"
                 value={payroll.socialInsurance.employerRelationship ? 'Ja' : 'Nein'}
               />
+              <EmployeePayrollSupplementFields value={socialSupplement}
+                onChange={patch => setSocialSupplement(previous => ({ ...previous, ...patch }))}
+                readOnly={!canEdit} disabled={saving} employmentType={masterData.employmentType}
+                hasInsuranceNumber={!!socialSecurityNumber.trim()} privateInsurance={insuranceType === 'private'}
+                pensionFundRegistered={pensionFundRegistered} employerRelationship={employerRelationship} />
+
             </>
           )}
         </SectionPanel>
@@ -815,6 +858,18 @@ export function EmployeePayrollPersonnelPanel({
                 }
                 keyboardType="decimal-pad"
               />
+              <CareDateInput label="Beginn der weiteren Beschäftigung" value={row.startsOn}
+                onChange={value => setSecondaryRows(previous => previous.map((item, i) => i === index ? { ...item, startsOn: parseGermanDate(value) ?? value } : item))} />
+              <CareDateInput label="Ende der weiteren Beschäftigung (falls bekannt)" value={row.endsOn}
+                onChange={value => setSecondaryRows(previous => previous.map((item, i) => i === index ? { ...item, endsOn: parseGermanDate(value) ?? value } : item))} />
+              <PremiumInput label="Wochenstunden der weiteren Beschäftigung" value={row.weeklyHours} keyboardType="decimal-pad"
+                onChangeText={value => setSecondaryRows(previous => previous.map((item, i) => i === index ? { ...item, weeklyHours: value } : item))} />
+              <Text style={styles.fieldLabel}>Beschäftigungsart</Text>
+              <FilterChipGroup options={[{ key: '', label: 'Noch nicht angegeben' }, { key: 'main', label: 'Hauptbeschäftigung' }, { key: 'minijob', label: 'Minijob' }, { key: 'short_term', label: 'Kurzfristige Beschäftigung' }, { key: 'self_employed', label: 'Selbstständigkeit' }, { key: 'other', label: 'Sonstige' }]}
+                value={row.employmentType} onChange={value => setSecondaryRows(previous => previous.map((item, i) => i === index ? { ...item, employmentType: value } : item))} />
+              <Text style={styles.fieldLabel}>Rentenversicherung der weiteren Beschäftigung</Text>
+              <FilterChipGroup options={[{ key: '', label: 'Noch nicht angegeben' }, { key: 'own_contribution', label: 'Mit RV-Eigenanteil' }, { key: 'exempt', label: 'Ohne RV-Eigenanteil / befreit' }, { key: 'not_applicable', label: 'Nicht zutreffend' }]}
+                value={row.pensionContribution} onChange={value => setSecondaryRows(previous => previous.map((item, i) => i === index ? { ...item, pensionContribution: value } : item))} />
               <PremiumButton
                 title="Zeile entfernen"
                 size="sm"
@@ -825,6 +880,9 @@ export function EmployeePayrollPersonnelPanel({
           ) : (
             <>
               <DetailInfoRow label="Arbeitgeber" value={row.employerName || '—'} />
+              <DetailInfoRow label="Beschäftigungszeitraum" value={[row.startsOn, row.endsOn].filter(Boolean).join(' bis ') || 'Nicht angegeben'} />
+              <DetailInfoRow label="Wochenstunden" value={row.weeklyHours ?? 'Nicht angegeben'} />
+              <DetailInfoRow label="Beschäftigungsart / RV" value={[row.employmentType ? ({ main: 'Hauptbeschäftigung', minijob: 'Minijob', short_term: 'Kurzfristige Beschäftigung', self_employed: 'Selbstständigkeit', other: 'Sonstige' } as Record<string, string>)[row.employmentType] : null, row.pensionContribution ? ({ own_contribution: 'Mit RV-Eigenanteil', exempt: 'Ohne RV-Eigenanteil / befreit', not_applicable: 'Nicht zutreffend' } as Record<string, string>)[row.pensionContribution] : null].filter(Boolean).join(' / ') || 'Nicht angegeben'} />
               <DetailInfoRow
                 label="Monatsentgelt brutto"
                 value={row.grossMonthlyIncome ? `${row.grossMonthlyIncome} EUR` : '—'}
@@ -838,7 +896,7 @@ export function EmployeePayrollPersonnelPanel({
           <PremiumButton
             title="Weitere Beschäftigung"
             variant="secondary"
-            onPress={() => setSecondaryRows((prev) => [...prev, { employerName: '', grossMonthlyIncome: '' }])}
+            onPress={() => setSecondaryRows((prev) => [...prev, { employerName: '', grossMonthlyIncome: '', startsOn: '', endsOn: '', weeklyHours: '', employmentType: '', pensionContribution: '' }])}
           />
           <PremiumButton
             title="Mehrfachbeschäftigung speichern"
@@ -852,6 +910,10 @@ export function EmployeePayrollPersonnelPanel({
                     secondaryRows.map((row) => ({
                       employerName: row.employerName,
                       grossMonthlyIncome: parseAmount(row.grossMonthlyIncome),
+                      startsOn: row.startsOn || null, endsOn: row.endsOn || null,
+                      weeklyHours: parseAmount(row.weeklyHours),
+                      employmentType: (row.employmentType || null) as EmployeeSecondaryEmploymentRecord['employmentType'],
+                      pensionContribution: (row.pensionContribution || null) as EmployeeSecondaryEmploymentRecord['pensionContribution'],
                     })),
                     actorRoleKey,
                     actorProfileId,
