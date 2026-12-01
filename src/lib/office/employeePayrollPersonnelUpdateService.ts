@@ -1,3 +1,6 @@
+import { normalizeSecondaryEmployments, type SecondaryEmploymentInput } from './employeeSecondaryEmploymentValidation';
+export type { SecondaryEmploymentInput } from './employeeSecondaryEmploymentValidation';
+import { validatePayrollSupplement } from './employeePayrollSupplement';
 import type { RoleKey, ServiceResult } from '@/types';
 import type {
   EmployeeContractSettings,
@@ -221,6 +224,9 @@ export async function updateEmployeeTaxSettings(
   const tenantBlock = guardServiceTenant(tenantId);
   if (tenantBlock) return tenantBlock;
 
+  if (patch.employmentRelationship != null && !['main', 'secondary'].includes(patch.employmentRelationship)) {
+    return { ok: false, error: 'Bitte Haupt- oder Nebenarbeitsverhältnis auswählen.' };
+  }
   if (patch.taxId) {
     const taxError = validateSteuerId(patch.taxId);
     if (taxError) return { ok: false, error: taxError };
@@ -266,6 +272,9 @@ export async function updateEmployeeSocialInsuranceSettings(
   const tenantBlock = guardServiceTenant(tenantId);
   if (tenantBlock) return tenantBlock;
 
+  const supplementError = validatePayrollSupplement(patch);
+  if (supplementError) return { ok: false, error: supplementError };
+
   if (patch.socialSecurityNumber) {
     const svError = validateSocialSecurityNumber(patch.socialSecurityNumber);
     if (svError) return { ok: false, error: svError };
@@ -299,12 +308,6 @@ export async function updateEmployeeSocialInsuranceSettings(
   return loadEmployeePayrollPersonnelBundle(tenantId, employeeId);
 }
 
-export type SecondaryEmploymentInput = {
-  id?: string;
-  employerName: string;
-  grossMonthlyIncome: number | null;
-};
-
 export async function replaceEmployeeSecondaryEmployments(
   tenantId: string,
   employeeId: string,
@@ -317,13 +320,9 @@ export async function replaceEmployeeSecondaryEmployments(
   const tenantBlock = guardServiceTenant(tenantId);
   if (tenantBlock) return tenantBlock;
 
-  const normalized = rows
-    .map((row, index) => ({
-      employerName: row.employerName.trim(),
-      grossMonthlyIncome: row.grossMonthlyIncome,
-      sortOrder: index,
-    }))
-    .filter((row) => row.employerName.length > 0);
+  const validation = normalizeSecondaryEmployments(rows);
+  if (!validation.ok) return validation;
+  const normalized = validation.rows;
 
   if (getServiceMode() !== 'supabase') {
     const now = new Date().toISOString();
@@ -335,6 +334,9 @@ export async function replaceEmployeeSecondaryEmployments(
           tenantId,
           employeeId,
           employerName: row.employerName,
+          startsOn: row.startsOn ?? null, endsOn: row.endsOn ?? null,
+          weeklyHours: row.weeklyHours ?? null, employmentType: row.employmentType ?? null,
+          pensionContribution: row.pensionContribution ?? null,
           grossMonthlyIncome: row.grossMonthlyIncome,
           sortOrder: row.sortOrder,
           createdAt: now,
@@ -347,22 +349,16 @@ export async function replaceEmployeeSecondaryEmployments(
   const supabase = getSupabaseClient();
   if (!supabase) return { ok: false, error: SERVICE_ERRORS.supabaseUnavailable };
 
-  await fromUnknownTable(supabase, 'employee_secondary_employments')
-    .delete()
-    .eq('tenant_id', tenantId)
-    .eq('employee_id', employeeId);
-
-  if (normalized.length > 0) {
-    const insertRows = normalized.map((row) => ({
-      tenant_id: tenantId,
-      employee_id: employeeId,
-      employer_name: row.employerName,
-      gross_monthly_income: row.grossMonthlyIncome,
-      sort_order: row.sortOrder,
-    }));
-    const { error } = await fromUnknownTable(supabase, 'employee_secondary_employments').insert(insertRows);
-    if (error) return { ok: false, error: toGermanSupabaseError(error) };
-  }
+  const { error } = await supabase.rpc('replace_employee_secondary_employments' as never, {
+    p_tenant_id: tenantId, p_employee_id: employeeId,
+    p_rows: normalized.map(row => ({
+      employer_name: row.employerName, gross_monthly_income: row.grossMonthlyIncome,
+      starts_on: row.startsOn ?? null, ends_on: row.endsOn ?? null,
+      weekly_hours: row.weeklyHours ?? null, employment_type: row.employmentType ?? null,
+      pension_contribution: row.pensionContribution ?? null,
+    })),
+  } as never);
+  if (error) return { ok: false, error: toGermanSupabaseError(error) };
 
   await appendEmployeeAuditEvent({
     tenantId,

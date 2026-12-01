@@ -1,3 +1,4 @@
+import { SUPPLEMENT_COLUMNS } from './employeePayrollSupplement';
 import type { ServiceResult } from '@/types';
 import type { EmployeePayrollPersonnelBundle } from '@/types/modules/employeePayrollPersonnel';
 import { getServiceMode } from '@/lib/services/mode';
@@ -107,7 +108,7 @@ export async function loadEmployeePayrollPersonnelBundle(
   const year = new Date().getFullYear();
   const [contractRes, payrollRes, taxRes, socialRes, secondaryRes, vacationUsed] = await Promise.all([
     fromUnknownTable(supabase, 'employee_contract_settings')
-      .select('job_title_key, education_degrees, work_days, work_on_holidays, annual_vacation_days')
+      .select('job_title_key, education_degrees, work_days, work_on_holidays, annual_vacation_days, school_qualification, professional_qualification')
       .eq('tenant_id', tenantId)
       .eq('employee_id', employeeId)
       .maybeSingle(),
@@ -119,31 +120,27 @@ export async function loadEmployeePayrollPersonnelBundle(
       .eq('employee_id', employeeId)
       .maybeSingle(),
     fromUnknownTable(supabase, 'employee_tax_settings')
-      .select('tax_calculation_type, tax_id')
+      .select('tax_calculation_type, tax_id, employment_relationship')
       .eq('tenant_id', tenantId)
       .eq('employee_id', employeeId)
       .maybeSingle(),
     fromUnknownTable(supabase, 'employee_social_insurance')
       .select(
-        'insurance_type, health_insurance_key, pension_fund_registered, social_security_number, employer_relationship',
+        'insurance_type, health_insurance_key, pension_fund_registered, social_security_number, employer_relationship,' + Object.values(SUPPLEMENT_COLUMNS).join(','),
       )
       .eq('tenant_id', tenantId)
       .eq('employee_id', employeeId)
       .maybeSingle(),
     fromUnknownTable(supabase, 'employee_secondary_employments')
-      .select('id, tenant_id, employee_id, employer_name, gross_monthly_income, sort_order, created_at, updated_at')
+      .select('id, tenant_id, employee_id, employer_name, gross_monthly_income, sort_order, created_at, updated_at, starts_on, ends_on, weekly_hours, employment_type, pension_contribution')
       .eq('tenant_id', tenantId)
       .eq('employee_id', employeeId)
       .order('sort_order', { ascending: true }),
     loadVacationDaysUsed(tenantId, employeeId, year),
   ]);
 
-  const missingTable = [contractRes.error, payrollRes.error, taxRes.error, socialRes.error, secondaryRes.error].some(
-    (err) => err && isSupabaseMissingTableError(err),
-  );
-  if (missingTable) {
-    return { ok: true, data: buildPayrollPersonnelBundle({ employee: personalRow ?? {} }) };
-  }
+  const queryError = [contractRes, payrollRes, taxRes, socialRes, secondaryRes].find(result => result.error)?.error;
+  if (queryError) return { ok: false, error: toGermanSupabaseError(queryError) };
 
   return {
     ok: true,

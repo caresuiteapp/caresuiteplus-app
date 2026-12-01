@@ -40,6 +40,8 @@ export type EmployeeContractSettings = {
   annualVacationDays: number | null;
   calculatedVacationDays: number | null;
   vacationDaysUsed: number | null;
+  schoolQualification?: string | null;
+  professionalQualification?: string | null;
 };
 
 export type EmployeePayrollSettings = {
@@ -62,9 +64,46 @@ export type EmployeePayrollSettings = {
 export type EmployeeTaxSettings = {
   taxCalculationType: string | null;
   taxId: string | null;
+  employmentRelationship?: 'main' | 'secondary' | null;
 };
 
-export type EmployeeSocialInsuranceSettings = {
+export type EmployeePayrollChild = {
+  name: string;
+  dateOfBirth: string;
+  relationship: string;
+  parenthoodSince: string | null;
+};
+
+export type EmployeePensionStatus = 'mandatory' | 'exemption_requested' | 'exempt'
+  | 'revocation_requested' | 'statutory_exempt';
+
+export type EmployeePayrollSupplement = {
+  birthName?: string | null;
+  birthPlace?: string | null;
+  birthCountry?: string | null;
+  registeredGender?: 'female' | 'male' | 'diverse' | 'unspecified' | null;
+  healthMembership?: 'mandatory' | 'voluntary' | 'family' | null;
+  privateInsuranceName?: string | null;
+  pensionFundName?: string | null;
+  employerRelationshipType?: string | null;
+  statusAtEntry?: string[];
+  statusNotes?: string | null;
+  registeredJobSeeker?: boolean | null;
+  pensionStatus?: EmployeePensionStatus | null;
+  pensionStatusSince?: string | null;
+  pensionApplicationReceivedAt?: string | null;
+  parenthood?: boolean | null;
+  childrenUnder25?: number | null;
+  children?: EmployeePayrollChild[];
+  personGroup?: string | null;
+  contributionGroup?: string | null;
+  occupationKey?: string | null;
+  residencePermitType?: string | null;
+  residencePermitValidUntil?: string | null;
+  employmentPermissionValidUntil?: string | null;
+};
+
+export type EmployeeSocialInsuranceSettings = EmployeePayrollSupplement & {
   insuranceType: EmployeeInsuranceType;
   healthInsuranceKey: string | null;
   pensionFundRegistered: boolean;
@@ -77,6 +116,11 @@ export type EmployeeSecondaryEmploymentRecord = TenantScopedEntity & {
   employerName: string;
   grossMonthlyIncome: number | null;
   sortOrder: number;
+  startsOn?: string | null;
+  endsOn?: string | null;
+  weeklyHours?: number | null;
+  employmentType?: 'main' | 'minijob' | 'short_term' | 'self_employed' | 'other' | null;
+  pensionContribution?: 'own_contribution' | 'exempt' | 'not_applicable' | null;
 };
 
 export type EmployeePayrollPersonnelBundle = {
