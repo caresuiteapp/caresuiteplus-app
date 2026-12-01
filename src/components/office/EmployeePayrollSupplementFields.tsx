@@ -5,6 +5,7 @@ import { FilterChipGroup } from '@/components/ui/FilterChip';
 import { PremiumButton } from '@/components/ui/PremiumButton';
 import { PremiumInput } from '@/components/ui/PremiumInput';
 import { useAdaptiveContentStyles } from '@/design/tokens/carelightadaptive';
+import { SurfaceContrastProvider } from '@/design/tokens/surfaceContrast';
 import { parseGermanDate } from '@/lib/formatters/dateTimeFormatters';
 import { ENTRY_STATUS_OPTIONS, PENSION_STATUS_OPTIONS } from '@/lib/office/employeePayrollSupplement';
 import type { EmployeePayrollSupplement, EmployeePayrollChild } from '@/types/modules/employeePayrollPersonnel';
@@ -23,7 +24,11 @@ type Props = {
 
 const EMPTY_CHOICE = { key: '', label: 'Noch nicht angegeben' };
 
-export function EmployeePayrollSupplementFields({ value, onChange, readOnly, disabled,
+export function EmployeePayrollSupplementFields(props: Props) {
+  return <SurfaceContrastProvider tone="light"><PayrollSupplementContent {...props} /></SurfaceContrastProvider>;
+}
+
+function PayrollSupplementContent({ value, onChange, readOnly, disabled,
   employmentType, hasInsuranceNumber, privateInsurance, pensionFundRegistered, employerRelationship }: Props) {
   const styles = useAdaptiveContentStyles();
   const mini = /mini|geringf/i.test(employmentType ?? '');
@@ -53,7 +58,7 @@ export function EmployeePayrollSupplementFields({ value, onChange, readOnly, dis
     if (!disabled) onChange({ children: (value.children ?? []).map((child, i) => i === index ? { ...child, ...patch } : child) });
   };
 
-  return <View style={{ gap: 12 }}>
+  return <View testID="employee-payroll-supplement-surface" style={{ gap: 12, padding: 16, backgroundColor: '#f4f8fc', borderRadius: 16 }}>
     {!hasInsuranceNumber || value.birthName || value.birthPlace ? <>
       {heading('Versicherungsnummer ergänzen', 'Diese Angaben werden benötigt, wenn die Rentenversicherungsnummer fehlt oder noch nicht vergeben wurde.')}
       {field('birthName', 'Geburtsname')}{field('birthPlace', 'Geburtsort')}{field('birthCountry', 'Geburtsland')}

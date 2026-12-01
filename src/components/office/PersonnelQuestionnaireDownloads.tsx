@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import { PremiumButton } from '@/components/ui/PremiumButton';
 import { useAdaptiveContentStyles } from '@/design/tokens/carelightadaptive';
+import { SurfaceContrastProvider } from '@/design/tokens/surfaceContrast';
 
 const forms = [
   { key: 'Minijob', description: 'Mit Angaben zu weiteren Beschäftigungen und Rentenversicherung.' },
@@ -10,6 +11,10 @@ const forms = [
 ] as const;
 
 export function PersonnelQuestionnaireDownloads() {
+  return <SurfaceContrastProvider tone="light"><QuestionnaireDownloadsContent /></SurfaceContrastProvider>;
+}
+
+function QuestionnaireDownloadsContent() {
   const content = useAdaptiveContentStyles();
   const [error, setError] = useState('');
   async function open(key: string, download: boolean) {
@@ -26,7 +31,7 @@ export function PersonnelQuestionnaireDownloads() {
       } else await Linking.openURL(`https://www.caresuiteplus.app${path}`);
     } catch { setError('Der Fragebogen konnte nicht geöffnet werden. Bitte erneut versuchen.'); }
   }
-  return <View style={{ gap: 16, padding: 18 }}>
+  return <View testID="personnel-questionnaire-surface" style={{ gap: 16, padding: 18, backgroundColor: '#f4f8fc', borderRadius: 18 }}>
     <Text style={content.bodyStrong}>Personalfragebögen</Text>
     <Text style={content.caption}>Jeweils fünf A4-Seiten. Am Bildschirm ausfüllen oder ausdrucken.</Text>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
